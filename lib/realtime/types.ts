@@ -7,6 +7,8 @@ export interface RealtimeError {
   recoverable: boolean;
 }
 export interface UseRealtimeOptions {
+  onAudio?: (track: MediaStreamTrack | null) => void;
+  greet?: boolean;
   getWorkout?: () => WorkoutPlan | undefined;
   getProfile?: () => Partial<FitnessProfile>;
   onProfileUpdate?: (

@@ -1,3 +1,4 @@
+import Skeleton from "./Skeleton";
 import { useEffect, useState } from "react";
 import { Square, SwitchCamera, Video, X } from "lucide-react";
 import type { useLiveForm } from "@/hooks/use-live-form";
@@ -75,13 +76,16 @@ export function Camera({
           <X />
         </button>
       </div>
-      <video
-        hidden={!!error}
-        aria-label="Local preview"
-        muted
-        playsInline
-        ref={videoRef}
-      />
+      <div className="relative shrink-0">
+        <video
+          hidden={!!error}
+          aria-label="Local preview"
+          muted
+          playsInline
+          ref={videoRef}
+        />
+        {status === "live" && <Skeleton videoRef={videoRef} />}
+      </div>
       {coaching ? (
         <>
           <div className="form-caption" role="status">

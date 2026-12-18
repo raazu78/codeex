@@ -81,3 +81,20 @@ These are transport and model checks with generated speech and a test image. A p
 3. Select **Stop sharing**. Check both device indicators turn off. Switching away from the tab also ends sharing. Check your previous workout is still visible. Start regular voice for plan changes, push-to-talk, text or single snapshots.
 
 Live sessions incur API charges. The server requests `store: false`. There is no recorded video upload or automatic model fallback. A real API rehearsal with generated speech and H.264 video identified a red scene and returned audio. A browser rehearsal identified blue and released both generated tracks. Test human movement, cue accuracy and physical devices separately.
+
+### Speaker, Home and motion overlay
+
+Start voice requests a short spoken greeting. Live Form Coach uses its own audio
+stream. Use **Sound on** to mute the coach without muting your microphone.
+If the browser blocks playback, tap **Enable sound** and ask the coach to repeat.
+**Home** ends sharing and returns to the start screen. **View previous session**
+shows the last chat and workout until a new voice session starts or you reload.
+
+Camera preview shows a local MediaPipe Pose Landmarker Lite skeleton for one
+person. Tap the overlay label to hide or restore it. The lines are estimates
+and can disappear with occlusion or poor lighting. They are drawn separately
+from the camera track and are absent from sent images and video.
+The first dev or build run fetches the pinned model from Google storage and
+checks its SHA-256. If unavailable, camera and voice still work. Retry with
+`npm run predev` and reopen the preview. Serve generated `public/pose` with
+the rest of the public assets.

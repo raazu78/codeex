@@ -36,3 +36,5 @@ Physical microphone input, camera capture, mobile permissions and human assessme
 ## Live Form Coach
 
 The optional form mode uses `OPENAI_LIVE_MODEL` (default `gpt-live-1.2`) with a separate Live WebRTC session. See the [runbook](docs/DEMO.md#live-form-coach) for consent, testing and device requirements. Keep local preview and regular voice snapshots separate from continuous sharing.
+
+See [speaker, Home and motion overlay](docs/DEMO.md#speaker-home-and-motion-overlay), [audio playback](hooks/use-coach-audio.ts), [local pose overlay](app/Skeleton.tsx) and [asset preparation](scripts/prepare-pose.mjs).

@@ -464,3 +464,31 @@ video {
     max-height: none;
   }
 }
+.speaker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 20px;
+  background: #222830;
+  color: var(--lime);
+  font-size: 13px;
+}
+.speaker[data-blocked="true"] {
+  background: var(--lime);
+  color: #090b0e;
+}
+@media (max-width: 440px) {
+  header .status {
+    max-width: 30%;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  header .status:before {
+    flex: none;
+  }
+  header .speaker {
+    font-size: 12px;
+    padding: 8px;
+  }
+}

@@ -7,6 +7,9 @@ import {
   AudioLines,
   Camera as CameraIcon,
   Dumbbell,
+  House,
+  Volume2,
+  VolumeX,
   ImagePlus,
   LockKeyhole,
   ScanLine,
@@ -20,6 +23,7 @@ import { MuscleSelector, Preferences } from "./Preferences";
 import { Camera } from "./Media";
 import Conversation from "./Conversation";
 import { useRealtime } from "@/hooks/use-realtime";
+import { useCoachAudio } from "@/hooks/use-coach-audio";
 import { useLiveForm } from "@/hooks/use-live-form";
 import { jpeg } from "@/hooks/use-camera";
 import { emptyProfile, updateFitnessProfile } from "@/lib/fitness/profile";
@@ -37,10 +41,12 @@ export default function Coach() {
   const [camera, setCamera] = useState(false);
   const [draft, setDraft] = useState("");
   const [notice, notify] = useState("");
+  const [home, setHome] = useState(false);
+  const { ref: audioRef, sound, attach, toggle } = useCoachAudio();
   const form = useLiveForm((message) => {
     setCamera(false);
     notify(message);
-  });
+  }, attach);
   const coaching = form.phase !== "off";
   const [image, setImage] = useState("");
   const file = useRef<HTMLInputElement>(null);
@@ -56,12 +62,15 @@ export default function Coach() {
   const selection = useRef(0);
   function showPlan(value: WorkoutPlan) {
     notify("");
+    setHome(false);
     setPosition(realtime.messages.length);
     latestPlan.current = value;
     setPlan(value);
     setPanel(null);
   }
   const realtime = useRealtime({
+    onAudio: attach,
+    greet: true,
     getProfile: () => profile.current,
     getWorkout: () => latestPlan.current,
     onProfileUpdate: (patch) => {
@@ -113,7 +122,20 @@ export default function Coach() {
   function close() {
     setPanel(null);
   }
+  function goHome() {
+    selection.current++;
+    form.stop();
+    void realtime.disconnect();
+    close();
+    setCamera(false);
+    setImage("");
+    setPreparing(false);
+    setDraft("");
+    notify("");
+    setHome(true);
+  }
   async function toggleVoice() {
+    setHome(false);
     notify("");
     close();
     if (!connected && !connecting) setPosition(0);
@@ -197,13 +219,40 @@ export default function Coach() {
       text: "Current workout",
       workout: plan,
     });
+  const showHistory = !home && messages.length > 0;
   return (
     <main className="flex flex-col h-dvh">
+      <audio ref={audioRef} playsInline />
       <header className="flex items-center justify-between">
-        <div className="brand flex items-center gap-3">
-          <Dumbbell size={30} strokeWidth={2.5} />
-          Gym Coach
-        </div>
+        {camera || panel || connected || connecting || showHistory ? (
+          <button
+            className="brand flex items-center gap-2"
+            onClick={goHome}
+            title="Return home and end any active call"
+          >
+            <House size={21} /> Home
+          </button>
+        ) : (
+          <div className="brand flex items-center gap-3">
+            <Dumbbell size={30} strokeWidth={2.5} />
+            Gym Coach
+          </div>
+        )}
+        {(connected || form.phase === "sharing") && (
+          <button
+            className="speaker"
+            onClick={toggle}
+            aria-label={sound === "on" ? "Mute coach" : "Enable coach audio"}
+            data-blocked={sound === "blocked"}
+          >
+            {sound === "on" ? <Volume2 size={18} /> : <VolumeX size={18} />}
+            {sound === "blocked"
+              ? "Enable sound"
+              : sound === "on"
+                ? "Sound on"
+                : "Sound off"}
+          </button>
+        )}
         <span
           className="status capitalize"
           data-connected={connected || form.phase === "sharing"}
@@ -265,7 +314,7 @@ export default function Coach() {
                 }}
                 close={close}
               />
-            ) : messages.length || plan ? (
+            ) : showHistory ? (
               <Conversation messages={messages}>
                 {!connected && !connecting && (
                   <button
@@ -318,6 +367,14 @@ export default function Coach() {
                     </button>
                   ))}
                 </div>
+                {home && messages.length > 0 && (
+                  <button
+                    className="mt-3 underline"
+                    onClick={() => setHome(false)}
+                  >
+                    View previous session
+                  </button>
+                )}
               </section>
             )}
           </div>

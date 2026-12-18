@@ -76,6 +76,7 @@ export class Session {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.channel?.close();
     this.pc?.close();
+    this.options().onAudio?.(null);
     if (this.audio) {
       this.audio.pause();
       this.audio.srcObject = null;
@@ -167,7 +168,6 @@ export class Session {
     if (!track) throw problem("microphone", "Audio track missing.");
     track.enabled = false;
     const pc = (this.pc = new RTCPeerConnection());
-    const audio = (this.audio = new Audio());
     const lost = () =>
       this.fail(
         problem(
@@ -179,6 +179,10 @@ export class Session {
     pc.addEventListener(
       "track",
       (e) => {
+        if (e.track.kind !== "audio") return;
+        const { onAudio } = this.options();
+        if (onAudio) return onAudio(e.track);
+        const audio = (this.audio ??= new Audio());
         audio.srcObject = e.streams[0] ?? new MediaStream([e.track]);
         audio
           .play()
@@ -266,6 +270,13 @@ export class Session {
     signal.throwIfAborted();
     this.patch({ connectionStatus: "connected" });
     this.syncMic();
+    if (this.options().greet)
+      this.send({
+        type: "response.create",
+        response: {
+          instructions: "Greet the user as Gym Coach and ask what they want to work on today in one short spoken sentence.",
+        },
+      });
   }
   private syncMic() {
     const t = this.stream?.getAudioTracks()[0];

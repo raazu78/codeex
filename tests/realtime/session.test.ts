@@ -291,10 +291,11 @@ test("negotiation, voice, manual turns, images, tool batch, cleanup and reconnec
       },
     });
   });
-  const create = () =>
+  const create = (greet = false) =>
     new Session(
       () => {},
       () => ({
+        greet,
         getProfile: () => profile,
         onProfileUpdate: (patch) => {
           updates++;
@@ -381,8 +382,10 @@ test("negotiation, voice, manual turns, images, tool batch, cleanup and reconnec
   session.close();
   assert.equal(stops, 1);
   assert.equal(closed, 1);
-  const next = create();
+  const beforeGreeting = channel.count("response.create");
+  const next = create(true);
   await next.connect();
+  assert.equal(channel.count("response.create"), beforeGreeting + 1);
   assert.equal(next.state.messages.length, 0);
   channel.dispatchEvent(new Event("close"));
   assert.equal(next.state.connectionStatus, "error");

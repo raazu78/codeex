@@ -9,7 +9,10 @@ const eventSchema = z.object({
 });
 const serverError = z.object({ message: z.string().max(250) });
 
-export function useLiveForm(onEnd: (message: string) => void) {
+export function useLiveForm(
+  onEnd: (message: string) => void,
+  onAudio: (track: MediaStreamTrack | null) => void,
+) {
   const [phase, setPhase] = useState<"off" | "connecting" | "sharing">("off");
   const [caption, setCaption] = useState("");
   const current = useRef<((message?: string) => void) | null>(null);
@@ -22,7 +25,6 @@ export function useLiveForm(onEnd: (message: string) => void) {
     let peer: RTCPeerConnection | undefined;
     let events: RTCDataChannel | undefined;
     let mic: MediaStream | undefined;
-    const audio = new Audio();
     const timer = setTimeout(
       () =>
         end(
@@ -40,8 +42,7 @@ export function useLiveForm(onEnd: (message: string) => void) {
       current.current = null;
       mic?.getTracks().forEach((track) => track.stop());
       camera.stop();
-      audio.pause();
-      audio.srcObject = null;
+      onAudio(null);
       try {
         if (events?.readyState === "open")
           events.send(JSON.stringify({ type: "session.close" }));
@@ -93,8 +94,7 @@ export function useLiveForm(onEnd: (message: string) => void) {
       };
       pc.ontrack = ({ track }) => {
         if (signal.aborted || track.kind !== "audio") return;
-        audio.srcObject = new MediaStream([track]);
-        audio.play().catch(() => end("Allow audio playback and try again."));
+        onAudio(track);
       };
       const channel = (events = pc.createDataChannel("oai-events"));
       channel.onclose = lost;

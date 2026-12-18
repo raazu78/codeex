@@ -10,3 +10,4 @@ next-env.d.ts
 *.key
 *.log
 .DS_Store
+/public/pose/
