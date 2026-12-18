@@ -53,9 +53,10 @@ Import GYM_COACH_INSTRUCTIONS and fitnessTools from `@/lib/fitness/coach-prompt`
 
 - update_fitness_profile calls updateFitnessProfile(draft, args). Save and return the validated result.
 - generate_workout validates with workoutArgsSchema.parse(args). POST the parsed fields with the current validated profile attached last. Return the entire response. Send additionalRestrictedMovements and availableEquipment for temporary limits. The filter combines restrictions and intersects equipment with the profile. Never persist one-session changes.
+- The Realtime `generate_workout` tool exposes only structured overrides. Its schema omits `userRequest` so the model cannot restate a structured request as unsupported free text. The standalone `/api/workout` route still accepts the limited free-text patterns below. Confirmed answers such as `injuryNotes: ["none"]` normalize to an empty list in profile updates; real injury notes and restrictions still require clarification.
 - calculate_bmi validates with bmiSchema.parse(args) then calls calculateBMI(weightKg, heightCm) from `@/lib/fitness/bmi` locally. BMI cannot determine body composition or health.
 
-Prefer structured overrides. Free text accepts simple minute statements such as “I only have 25 minutes today and don't want to train shoulders.” Other text, unresolved injury notes and unknown restrictions require clarification. Never silently remove them to obtain a plan.
+Prefer structured overrides. The standalone route's free text accepts simple minute statements such as “I only have 25 minutes today and don't want to train shoulders.” Other text, unresolved injury notes and unknown restrictions require clarification. Never silently remove them to obtain a plan.
 
 ## Modules and verification
 

@@ -4,9 +4,14 @@ import { instructions, tools, vad } from "@/lib/realtime/instructions";
 
 const limit = 65536;
 let attempts: number[] = [];
-function fail(status: number, code: string, message: string) {
+function fail(
+  status: number,
+  code: string,
+  message: string,
+  recoverable = true,
+) {
   return Response.json(
-    { code, message, recoverable: status !== 503 },
+    { code, message, recoverable },
     { status, headers: { "Cache-Control": "no-store" } },
   );
 }
@@ -59,7 +64,13 @@ export async function POST(req: Request) {
   if (sdp === null) return fail(413, "size", "Offer too large.");
   if (!valid(sdp)) return fail(400, "sdp", "Invalid WebRTC offer.");
   const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return fail(503, "credentials", "Configure server credentials.");
+  if (!apiKey)
+    return fail(
+      503,
+      "credentials",
+      "Configure OPENAI_API_KEY on the server.",
+      false,
+    );
   const now = Date.now();
   attempts = attempts.filter((t) => now - t < 60000);
   if (attempts.length >= 8)
@@ -100,21 +111,70 @@ export async function POST(req: Request) {
           "Cache-Control": "no-store",
         },
       });
+    console.error("Realtime session returned an invalid SDP answer");
   } catch (e) {
     if (e instanceof OpenAI.APIConnectionTimeoutError)
       return fail(504, "timeout", "Session initialization timed out.");
+    if (e instanceof OpenAI.APIConnectionError) {
+      console.error("Realtime session transport failed", { kind: "connection" });
+      return fail(
+        502,
+        "network",
+        "Could not reach OpenAI realtime. Check network and proxy access.",
+      );
+    }
     if (e instanceof OpenAI.APIError) {
+      // SDK messages and upstream response bodies can contain request data.
+      // Record only fixed categories, never credentials, SDP or audio.
+      const upstreamCode =
+        e.code === "invalid_api_key" || e.code === "invalid_offer"
+          ? e.code
+          : "other";
+      console.error("Realtime session failed", {
+        status: e.status ?? null,
+        code: upstreamCode,
+        requestId: /^[A-Za-z0-9_-]{1,128}$/.test(e.requestID ?? "")
+          ? e.requestID
+          : null,
+      });
       if (e.status === 429)
         return fail(429, "rate", "Realtime rate limit reached.");
       if (e.status === 401)
-        return fail(503, "credentials", "Server credentials rejected.");
-      if ([400, 403, 404].includes(e.status ?? 0))
+        return fail(
+          503,
+          "credentials",
+          upstreamCode === "invalid_api_key"
+            ? "OpenAI rejected the server API key. An exported OPENAI_API_KEY overrides .env.local; check it and restart the server."
+            : "OpenAI rejected server authentication. Check the API key and project settings, then restart the server.",
+          false,
+        );
+      if (e.status === 403)
         return fail(
           502,
-          "session",
-          "Check model access, voice configuration and offer.",
+          "access",
+          "OpenAI blocked realtime access. Check project permissions and any network proxy.",
+          false,
         );
+      if (e.status === 404)
+        return fail(
+          502,
+          "model",
+          "Realtime model unavailable to this project.",
+          false,
+        );
+      if (e.status === 400)
+        return fail(
+          502,
+          upstreamCode === "invalid_offer" ? "offer" : "session",
+          upstreamCode === "invalid_offer"
+            ? "OpenAI rejected the WebRTC offer. Check ICE gathering and network access."
+            : "OpenAI rejected the realtime session settings. Check model, voice and transcription configuration.",
+          false,
+        );
+      if ((e.status ?? 0) >= 500)
+        return fail(502, "upstream", "OpenAI realtime service unavailable.");
     }
+    console.error("Realtime session transport failed", { kind: "unknown" });
   }
   return fail(502, "exchange", "Could not obtain an SDP answer.");
 }

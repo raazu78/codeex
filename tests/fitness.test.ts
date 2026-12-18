@@ -42,8 +42,24 @@ test("BMI", () => {
 });
 test("profile patches and tool definitions", () => {
   assert.equal(fitnessTools.length, 3);
+  assert.doesNotMatch(
+    JSON.stringify(fitnessTools.find((tool) => tool.name === "generate_workout")),
+    /userRequest/,
+  );
   assert.throws(() => updateFitnessProfile(profile, { daysPerWeek: 8 }));
   assert.throws(() => updateFitnessProfile(profile, { unknown: true }));
+  const confirmedNone = updateFitnessProfile(profile, {
+    injuryNotes: ["No injuries"],
+    restrictedMovements: ["none"],
+    excludedMuscles: ["No exclusions"],
+  });
+  assert.deepEqual(confirmedNone.injuryNotes, []);
+  assert.deepEqual(confirmedNone.restrictedMovements, []);
+  assert.deepEqual(confirmedNone.excludedMuscles, []);
+  assert.deepEqual(
+    updateFitnessProfile(profile, { injuryNotes: ["no restrictions"] }).injuryNotes,
+    ["no restrictions"],
+  );
   assert.deepEqual(missingProfileFields(profile), []);
   assert.ok(
     !missingProfileFields(

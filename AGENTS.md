@@ -1,5 +1,7 @@
 # Gym Coach development guide
 
+Read [info.md](info.md) for the repository map, integration contracts and current verification status.
+
 Use Node 24 and npm. Run `npm ci` from the repository root, then
 `npm run dev`. Check that / renders Gym Coach. The initial shell needs
 no credentials. Run `npm run lint`, `npm run typecheck` and `npm run build`

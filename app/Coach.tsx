@@ -399,7 +399,7 @@ export default function Coach() {
             </div>
             <small className="privacy">
               <LockKeyhole size={13} />
-              Voice uses your mic · Only sent photos leave this device
+              Voice streams to OpenAI · Photos leave only when sent
             </small>
           </footer>
         </div>

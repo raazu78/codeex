@@ -8,7 +8,7 @@ Use Node 24 with npm from the repository root. Use a private device and a curren
 npm ci
 cp -n .env.example .env.local
 # Edit .env.local before starting
-npm run dev -- --hostname 127.0.0.1
+env -u OPENAI_API_KEY npm run dev -- --hostname 127.0.0.1
 ```
 
 Open http://127.0.0.1:3000. Keep this local option available during the demo. To use the production build, stop the dev server and run the following.
@@ -22,6 +22,8 @@ npm start -- --hostname 127.0.0.1
 ```
 
 The test runner tsx is external. Tests simulate the provider. They cannot certify model access or physical devices.
+
+Next.js uses an exported `OPENAI_API_KEY` before `.env.local`. If you want the file key, stop any running dev server and use the `env -u` command above. If you instead intend to use an exported key, verify that exact key. Seeing `.env.local` in the Next.js startup banner does not prove which value won. Never print a key while debugging.
 
 ## Server settings
 
@@ -55,6 +57,18 @@ Restart after changes. For remote use, run the production server behind an authe
 ## Troubleshooting
 
 - If the connection fails, check microphone permission, secure origin, API billing, model and transcription access, and network policy. A proxy 403 before reaching OpenAI cannot establish whether the key works. No alternate voice model is selected.
+- A `credentials` error means OpenAI rejected server authentication. In this repository, an inherited shell key returned `401 invalid_api_key` while the `.env.local` key authenticated. Check shell precedence and restart. A successful `/v1/models` request proves only that the key used for that particular request worked; compare it with the key source of the running Next.js process. Server logs include only upstream status, a fixed error category and a safe request ID.
+- An `access` error points to project permissions or a blocking proxy; `model` to model access; `offer` to SDP/ICE gathering; `session` to model, voice or transcription settings; `network` to outbound connectivity. The browser never receives upstream error bodies.
 - If sound is blocked, allow playback and reconnect with a user gesture. For missing camera access, close competing apps, check permissions or upload a photo.
 - For a failed live rehearsal, use Build my workout while disconnected. Review the limits and select Confirm and build. This demonstrates validated planning and local preview only. Do not present it as live AI.
 - No physical audio, visual assessment, live response quality or Astra analysis is certified by offline tests. Do not demonstrate recorded video without a separate successful live verification.
+
+## Verified on this Mac, 2026-12-18
+
+- The `.env.local` key returned HTTP 200 for `gpt-realtime-2.1-mini`, `gpt-transcribe` and `gpt-6.1-terra` model lookups. The inherited shell key returned `401 invalid_api_key` for the same lookups. Network access to OpenAI was available.
+- A real `/api/realtime` request using a gathered WebRTC offer returned HTTP 200 with an SDP answer. ICE and the data channel connected. A typed request produced transcript deltas and remote audio frames.
+- Synthetic speech sent as WebRTC audio in automatic mode triggered VAD, produced an accurate input transcript and remote audio. Manual mode accepted a committed speech turn and returned an answer. One realtime session answered a test image question and a text follow-up about that image.
+- A real `/api/workout` request returned an AI-selected 25-minute plan with the requested muscles. Requests with insufficient eligible exercises returned `CLARIFY` as designed.
+- A live three-turn typed conversation saved a beginner strength profile, produced a 30-minute AI workout, revised it to 25 minutes while excluding chest without changing the saved preferences, then explained why bodyweight alone could not cover both requested muscle groups. Tool dispatch used the app's profile and workout logic. This test used generated inputs, not a physical microphone.
+
+These are transport and model checks with generated speech and a test image. A physical microphone, camera, mobile device, playback quality and the full conversational onboarding rehearsal still need hands-on verification on the demo device.

@@ -51,12 +51,19 @@ test("route validates requests, sends SDK multipart and hides authentication err
   assert.equal((await POST(request())).status, 503);
   process.env.OPENAI_API_KEY = "test-secret";
   let status = 200;
+  let upstreamCode = "invalid_api_key";
   let payload = "";
+  const logged: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => logged.push(args));
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const req = new Request(url, init);
     payload = await req.text();
     return new Response(
-      status === 200 ? sdp : '{"error":{"message":"test-secret"}}',
+      status === 200
+        ? sdp
+        : JSON.stringify({
+            error: { code: upstreamCode, message: "test-secret" },
+          }),
       {
         status,
         headers: {
@@ -74,7 +81,16 @@ test("route validates requests, sends SDK multipart and hides authentication err
   status = 401;
   const denied = await POST(request());
   assert.equal(denied.status, 503);
-  assert.doesNotMatch(await denied.text(), /test-secret/);
+  const deniedBody = await denied.text();
+  assert.match(deniedBody, /exported OPENAI_API_KEY/);
+  assert.doesNotMatch(deniedBody, /test-secret/);
+  status = 403;
+  upstreamCode = "permission_denied";
+  assert.equal((await (await POST(request())).json()).code, "access");
+  status = 400;
+  upstreamCode = "invalid_offer";
+  assert.equal((await (await POST(request())).json()).code, "offer");
+  assert.doesNotMatch(JSON.stringify(logged), /test-secret/);
 });
 test("invalid arguments and unknown tools are rejected", async () => {
   for (const name of ["calculate_bmi", "unknown", "update_fitness_profile"]) {
@@ -125,6 +141,8 @@ test("negotiation, voice, manual turns, images, tool batch, cleanup and reconnec
   });
   class Peer extends EventTarget {
     connectionState = "connected";
+    iceGatheringState = "gathering";
+    localDescription?: { sdp: string };
     addTrack() {}
     createDataChannel() {
       channel.readyState = "open";
@@ -133,7 +151,13 @@ test("negotiation, voice, manual turns, images, tool batch, cleanup and reconnec
     createOffer() {
       return { sdp };
     }
-    setLocalDescription() {}
+    setLocalDescription() {
+      setTimeout(() => {
+        this.localDescription = { sdp: sdp + "a=candidate:local-test\r\n" };
+        this.iceGatheringState = "complete";
+        this.dispatchEvent(new Event("icegatheringstatechange"));
+      }, 0);
+    }
     setRemoteDescription() {
       channel.dispatchEvent(new Event("open"));
     }
@@ -185,7 +209,10 @@ test("negotiation, voice, manual turns, images, tool batch, cleanup and reconnec
     allergies: [],
   };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
-    if (url === "/api/realtime") return new Response(sdp);
+    if (url === "/api/realtime") {
+      assert.match(String(init.body), /a=candidate:local-test/);
+      return new Response(sdp);
+    }
     assert.equal(url, "/api/workout");
     assert.equal(JSON.parse(String(init.body)).profile.sessionMinutes, 25);
     return Response.json({

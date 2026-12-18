@@ -40,6 +40,7 @@ export class Session {
   private turn = 0;
   private pressed = 0;
   private pendingCommit?: ReturnType<typeof setTimeout>;
+  private waitingForMicrophone = false;
   private clearCommit() {
     clearTimeout(this.pendingCommit);
     this.pendingCommit = undefined;
@@ -99,7 +100,12 @@ export class Session {
         timer = setTimeout(
           () =>
             reject(
-              problem("timeout", "Realtime connection or update timed out."),
+              problem(
+                "timeout",
+                this.waitingForMicrophone
+                  ? "Microphone permission is still pending. Allow access in the browser and retry."
+                  : "Realtime connection or update timed out.",
+              ),
             ),
           ms,
         );
@@ -139,13 +145,19 @@ export class Session {
     )
       throw problem("browser", "WebRTC unavailable.", false);
     const { signal } = this.life;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
+    this.waitingForMicrophone = true;
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } finally {
+      this.waitingForMicrophone = false;
+    }
     if (signal.aborted) {
       stream.getTracks().forEach((t) => t.stop());
       return;
@@ -217,10 +229,28 @@ export class Session {
     signal.throwIfAborted();
     await pc.setLocalDescription(offer);
     signal.throwIfAborted();
+    // The calls endpoint receives a complete offer; it does not trickle
+    // browser ICE candidates after the SDP exchange.
+    await this.bounded(
+      new Promise<void>((resolve) => {
+        const check = () => {
+          if (pc.iceGatheringState !== "complete") return;
+          pc.removeEventListener("icegatheringstatechange", check);
+          resolve();
+        };
+        pc.addEventListener("icegatheringstatechange", check, { signal });
+        check();
+      }),
+      10000,
+    );
+    signal.throwIfAborted();
+    const localSdp = pc.localDescription?.sdp;
+    if (!localSdp)
+      throw problem("sdp", "Could not prepare the WebRTC offer.");
     const res = await fetch("/api/realtime", {
       method: "POST",
       headers: { "Content-Type": "application/sdp" },
-      body: offer.sdp,
+      body: localSdp,
       signal,
     });
     if (!res.ok) {
