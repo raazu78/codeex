@@ -49,6 +49,7 @@ export default function Coach() {
   const [preparing, setPreparing] = useState(false);
   const selection = useRef(0);
   function showPlan(value: WorkoutPlan) {
+    notify("");
     setPosition(realtime.messages.length);
     latestPlan.current = value;
     setPlan(value);
@@ -59,6 +60,7 @@ export default function Coach() {
     getWorkout: () => latestPlan.current,
     onProfileUpdate: (patch) => {
       const updated = updateFitnessProfile(profile.current, patch);
+      notify("");
       profile.current = updated;
       const choices: Record<string, string> = {};
       for (const m of updated.preferredMuscles ?? [])
