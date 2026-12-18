@@ -139,3 +139,29 @@ test("today-only overrides are additive and leave state intact", () => {
   assert.deepEqual(profile.excludedMuscles, []);
   assert.equal(profile.sessionMinutes, 45);
 });
+
+test("equipment and additional movement limits narrow one workout only", async () => {
+  const result = filterExercises({
+    profile,
+    availableEquipment: ["bodyweight"],
+    additionalRestrictedMovements: ["squat"],
+  });
+  assert.ok(result.success);
+  assert.ok(
+    result.eligible.every(
+      (e) =>
+        e.equipment.every((g) => g === "bodyweight") &&
+        !e.movementTags.includes("squat"),
+    ),
+  );
+  assert.deepEqual(profile.equipment, ["bodyweight", "dumbbell"]);
+  assert.deepEqual(profile.restrictedMovements, []);
+  const plan = await generateWorkout(
+    { profile, requestedMuscles: ["back", "biceps"], sessionMinutes: 25 },
+    async () => null,
+  );
+  assert.ok(plan.success);
+  assert.equal(plan.workout.durationMinutes, 25);
+  for (const name of ["back", "biceps"])
+    assert.ok(plan.workout.targetMuscles.includes(name));
+});

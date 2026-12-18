@@ -1,3 +1,4 @@
+import type { FitnessProfile } from "@/types/fitness";
 import Conversation from "./Conversation";
 import { Check, X } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
@@ -49,12 +50,21 @@ type Props = {
   targets: Targets;
   save: (value: Targets) => void;
 };
-export function Preferences({ close, targets, save }: Props) {
+export function Preferences({
+  close,
+  targets,
+  save,
+  onPlan,
+  current,
+}: Props & {
+  current: React.RefObject<Partial<FitnessProfile>>;
+  onPlan: (profile: ReturnType<typeof profileFrom>, plan: Plan) => void;
+}) {
   const [answers, setAnswers] = useState<string[]>([]);
   const [custom, setCustom] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
-  const [plan, setPlan] = useState<Plan>();
+
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -87,13 +97,19 @@ export function Preferences({ close, targets, save }: Props) {
     setBusy(true);
     setError("");
     try {
+      const confirmed = {
+        ...profile,
+        age: current.current.age ?? null,
+        heightCm: current.current.heightCm ?? null,
+        weightKg: current.current.weightKg ?? null,
+      };
       const result = await requestPlan(
-        profile,
+        confirmed,
         AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
       );
       if (!controller.signal.aborted) {
         if (typeof result === "string") setError(result);
-        else setPlan(result);
+        else onPlan(profile, result);
       }
     } catch {
       if (!controller.signal.aborted)
@@ -134,71 +150,59 @@ export function Preferences({ close, targets, save }: Props) {
           {title ? answers.length + 1 + " of " + questions.length : "Review"}
         </small>
       </div>
-      <Conversation
-        messages={
-          plan
-            ? [
-                ...messages,
-                { side: "prompt", text: "Your workout", workout: plan },
-              ]
-            : messages
-        }
-      >
-        {!plan &&
-          (profile ? (
-            <>
-              <h2>Review your limits</h2>
-              <div>
-                Focus on · {profile.preferredMuscles.join(", ") || "Any"}
-              </div>
-              <div>
-                Avoid ·{" "}
-                {[
-                  ...profile.excludedMuscles,
-                  ...profile.restrictedMovements,
-                ].join(", ") || "None"}
-              </div>
-              <div>Injuries or discomfort · {answers[5]}</div>
-              <button disabled={busy} onClick={() => setEditing(true)}>
-                Edit muscles and movements
-              </button>
-              <p>
-                Confirm these limits and send your answers to the workout
-                service. Chat drafts and media stay private.
-              </p>
-              <button className="primary mt-3" disabled={busy} onClick={submit}>
-                {busy ? "Building…" : "Confirm and build"}
-              </button>
-            </>
-          ) : (
-            <>
-              <h2 aria-live="polite">{title}</h2>
-              <div className="chips">
-                {options.map((option) => (
-                  <button key={option} onClick={() => answer(option)}>
-                    {option}
-                  </button>
-                ))}
-              </div>
-              <form
-                className="flex gap-2 mt-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  answer(custom);
-                }}
-              >
-                <input
-                  aria-label="Your own answer"
-                  placeholder="Type your own answer"
-                  value={custom}
-                  onChange={(e) => setCustom(e.target.value)}
-                />
-                <button className="primary" disabled={!custom.trim()}>
-                  Next
+      <Conversation messages={messages}>
+        {profile ? (
+          <>
+            <h2>Review your limits</h2>
+            <div>Focus on · {profile.preferredMuscles.join(", ") || "Any"}</div>
+            <div>
+              Avoid ·{" "}
+              {[
+                ...profile.excludedMuscles,
+                ...profile.restrictedMovements,
+              ].join(", ") || "None"}
+            </div>
+            <div>Injuries or discomfort · {answers[5]}</div>
+            <button disabled={busy} onClick={() => setEditing(true)}>
+              Edit muscles and movements
+            </button>
+            <p>
+              Confirm these limits and send your answers to the workout service.
+              Chat drafts and media stay private.
+            </p>
+            <button className="primary mt-3" disabled={busy} onClick={submit}>
+              {busy ? "Building…" : "Confirm and build"}
+            </button>
+          </>
+        ) : (
+          <>
+            <h2 aria-live="polite">{title}</h2>
+            <div className="chips">
+              {options.map((option) => (
+                <button key={option} onClick={() => answer(option)}>
+                  {option}
                 </button>
-              </form>
-            </>
-          ))}
+              ))}
+            </div>
+            <form
+              className="flex gap-2 mt-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                answer(custom);
+              }}
+            >
+              <input
+                aria-label="Your own answer"
+                placeholder="Type your own answer"
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+              />
+              <button className="primary" disabled={!custom.trim()}>
+                Next
+              </button>
+            </form>
+          </>
+        )}
         <div role="alert" className="text-red-300">
           {error}
         </div>
@@ -206,7 +210,6 @@ export function Preferences({ close, targets, save }: Props) {
       {answers.length > 0 && !busy && (
         <button
           onClick={() => {
-            setPlan(undefined);
             setError("");
             setCustom(answers.at(-1) ?? "");
             setAnswers(answers.slice(0, -1));
@@ -270,7 +273,15 @@ export function MuscleSelector({ close, targets, save }: Props) {
       <button
         className="primary mt-4"
 
-        onClick={() => save({ choices, avoid })}
+        onClick={() => {
+          const limits = avoid
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean);
+          if (limits.length > 40 || limits.some((x) => x.length > 100))
+            return setNotice("Use up to 40 movements of 100 characters each.");
+          save({ choices, avoid });
+        }}
       >
         Save preferences
       </button>

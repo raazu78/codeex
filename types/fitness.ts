@@ -25,6 +25,8 @@ export const profileSchema = z.strictObject({
 });
 export const profilePatchSchema = profileSchema.partial();
 export const workoutArgsSchema = z.strictObject({
+  availableEquipment: list.min(1).optional(),
+  additionalRestrictedMovements: list.optional(),
   requestedMuscles: list.optional(),
   excludedMuscles: list.optional(),
   sessionMinutes: minutes.optional(),
@@ -49,25 +51,38 @@ export interface Exercise {
   movementTags: string[];
   techniqueCues: string[];
 }
-export interface WorkoutExercise {
-  exerciseId: string;
-  name: string;
-  sets: number;
-  reps: string;
-  restSeconds: number;
-  primaryMuscles: string[];
-  techniqueCue: string;
-}
-export interface WorkoutPlan {
-  id: string;
-  title: string;
-  summary: string;
-  durationMinutes: number;
-  targetMuscles: string[];
-  exercises: WorkoutExercise[];
-  safetyNotes: string[];
-  source: "ai" | "rules";
-}
-export type WorkoutResponse =
-  | { success: true; workout: WorkoutPlan }
-  | { success: false; code: string; error: string };
+const strings = z.array(z.string());
+export const workoutResponseSchema = z.discriminatedUnion("success", [
+  z.object({ success: z.literal(false), code: z.string(), error: z.string() }),
+  z.object({
+    success: z.literal(true),
+    workout: z.object({
+      id: z.string(),
+      title: z.string(),
+      summary: z.string(),
+      durationMinutes: z.int().positive(),
+      targetMuscles: strings,
+      safetyNotes: strings,
+      source: z.enum(["ai", "rules"]),
+      exercises: z
+        .array(
+          z.object({
+            exerciseId: z.string(),
+            name: z.string(),
+            sets: z.int().positive(),
+            reps: z.string(),
+            restSeconds: z.int().nonnegative(),
+            primaryMuscles: strings,
+            techniqueCue: z.string(),
+          }),
+        )
+        .min(1),
+    }),
+  }),
+]);
+export type WorkoutResponse = z.infer<typeof workoutResponseSchema>;
+export type WorkoutPlan = Extract<
+  WorkoutResponse,
+  { success: true }
+>["workout"];
+export type WorkoutExercise = WorkoutPlan["exercises"][number];

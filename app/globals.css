@@ -373,3 +373,63 @@ video {
     transition: none !important;
   }
 }
+.status[data-connected="true"]:before {
+  background: var(--lime);
+}
+.voice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+.voice-controls button {
+  background: #20252d;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.voice-controls button[aria-pressed="true"] {
+  color: var(--lime);
+  background: #26331e;
+}
+.status {
+  text-align: right;
+  max-width: 49%;
+}
+.camera {
+  overflow: auto;
+  max-height: 100%;
+}
+@media (max-width: 850px) {
+  .camera {
+    max-height: 38dvh;
+    flex: none;
+  }
+  .camera video {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 400px) {
+  .voice {
+    padding: 0 8px;
+  }
+  .privacy {
+    font-size: 10px;
+  }
+  .voice-controls button {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+@media (max-height: 520px) {
+  .workspace {
+    overflow: auto;
+    justify-content: flex-start;
+  }
+  .conversation {
+    min-height: 290px;
+  }
+  .camera {
+    max-height: none;
+  }
+}

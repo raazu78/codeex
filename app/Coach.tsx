@@ -17,7 +17,13 @@ import Image from "next/image";
 import VoicePanel from "./VoicePanel";
 import Orb from "./Orb";
 import { MuscleSelector, Preferences } from "./Preferences";
-import { Camera, HoldToTalk } from "./Media";
+import { Camera } from "./Media";
+import Conversation from "./Conversation";
+import { useRealtime } from "@/hooks/use-realtime";
+import { jpeg } from "@/hooks/use-camera";
+import { emptyProfile, updateFitnessProfile } from "@/lib/fitness/profile";
+import type { FitnessProfile, WorkoutPlan } from "@/types/fitness";
+import type { Targets } from "./workout";
 
 const actions = [
   ["workout", "Build my workout", Dumbbell],
@@ -26,9 +32,7 @@ const actions = [
 ] as const;
 
 export default function Coach() {
-  const [panel, setPanel] = useState<"workout" | "muscles" | "voice" | null>(
-    null,
-  );
+  const [panel, setPanel] = useState<"workout" | "muscles" | null>(null);
   const [camera, setCamera] = useState(false);
   const [draft, setDraft] = useState("");
   const [notice, notify] = useState("");
@@ -37,16 +41,63 @@ export default function Coach() {
   const input = useRef<HTMLTextAreaElement>(null);
   const history = useRef<HTMLDivElement>(null);
 
-  useEffect(
-    () => () => {
-      if (image) URL.revokeObjectURL(image);
+  const profile = useRef<Partial<FitnessProfile>>(emptyProfile);
+  const latestPlan = useRef<WorkoutPlan | undefined>(undefined);
+  const [position, setPosition] = useState(0);
+  const [plan, setPlan] = useState<WorkoutPlan>();
+  const [targets, save] = useState<Targets>({ choices: {}, avoid: "" });
+  const [preparing, setPreparing] = useState(false);
+  const selection = useRef(0);
+  function showPlan(value: WorkoutPlan) {
+    setPosition(realtime.messages.length);
+    latestPlan.current = value;
+    setPlan(value);
+    setPanel(null);
+  }
+  const realtime = useRealtime({
+    getProfile: () => profile.current,
+    getWorkout: () => latestPlan.current,
+    onProfileUpdate: (patch) => {
+      const updated = updateFitnessProfile(profile.current, patch);
+      profile.current = updated;
+      const choices: Record<string, string> = {};
+      for (const m of updated.preferredMuscles ?? [])
+        choices[m[0].toUpperCase() + m.slice(1)] = "Focus on";
+      for (const m of updated.excludedMuscles ?? [])
+        choices[m[0].toUpperCase() + m.slice(1)] = "Avoid";
+      save({ choices, avoid: updated.restrictedMovements?.join(", ") ?? "" });
+      return updated;
     },
-    [image],
-  );
+    onWorkoutGenerated: showPlan,
+    onError: (e) => notify(e.message),
+  });
+  const connected = realtime.connectionStatus === "connected";
+  const connecting = realtime.connectionStatus === "connecting";
+  const status = connected
+    ? realtime.conversationStatus === "idle"
+      ? "Connected"
+      : realtime.conversationStatus === "tool-running"
+        ? "Running fitness tool"
+        : realtime.conversationStatus
+    : realtime.connectionStatus === "idle"
+      ? "Disconnected"
+      : realtime.connectionStatus;
+  const canSend = connected && !realtime.isRecording && !preparing;
   useEffect(() => {
-    const hide = () => setCamera(false);
+    const hide = () => {
+      selection.current++;
+      setCamera(false);
+      setImage("");
+      setPreparing(false);
+    };
     window.addEventListener("pagehide", hide);
-    return () => window.removeEventListener("pagehide", hide);
+    const invalidate = () => {
+      selection.current++;
+    };
+    return () => {
+      invalidate();
+      window.removeEventListener("pagehide", hide);
+    };
   }, []);
   useEffect(() => {
     history.current?.scrollTo(0, 0);
@@ -54,11 +105,90 @@ export default function Coach() {
   function close() {
     setPanel(null);
   }
-  const [targets, save] = useState({ choices: {}, avoid: "" });
-  function send() {
-    if (draft.trim())
-      notify("Chat offline. Your draft is still here. Nothing was sent.");
+  async function toggleVoice() {
+    notify("");
+    close();
+    if (!connected && !connecting) setPosition(0);
+    if (connected || connecting) {
+      selection.current++;
+      setImage("");
+      setPreparing(false);
+      setCamera(false);
+      await realtime.disconnect();
+      return;
+    }
+    try {
+      await realtime.connect();
+    } catch {
+      /* onError displays the reason */
+    }
   }
+  async function selectPhoto(file: File) {
+    if (
+      !file.size ||
+      file.size > 12 * 1024 * 1024 ||
+      !["image/png", "image/jpeg"].includes(file.type)
+    )
+      return notify("Choose a JPEG or PNG up to 12 MB.");
+    const id = ++selection.current;
+    setPreparing(true);
+    notify("");
+    setImage("");
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        if (selection.current === id) setImage(jpeg(bitmap));
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      if (selection.current === id)
+        notify("Could not read this photo. Try a smaller JPEG.");
+    } finally {
+      if (selection.current === id) setPreparing(false);
+    }
+  }
+  async function send(snapshot?: string) {
+    if (!canSend)
+      return notify("Start voice and finish speaking before sending.");
+    notify("");
+    const url = snapshot || image;
+    const prompt = snapshot
+      ? "Review my visible exercise position in this snapshot."
+      : draft;
+    if (!url && !prompt.trim()) return;
+    try {
+      if (url)
+        await realtime.sendImage(
+          url,
+          prompt || "Review my visible exercise position.",
+        );
+      else await realtime.sendText(prompt);
+      if (!snapshot) {
+        setDraft("");
+        setImage("");
+      }
+      close();
+    } catch {
+      /* onError keeps drafts intact */
+    }
+  }
+  const messages: {
+    side: "user" | "prompt";
+    text: string;
+    workout?: WorkoutPlan;
+  }[] = realtime.messages.map((m) => ({
+    side: m.role === "user" ? ("user" as const) : ("prompt" as const),
+    text:
+      (m.content || "…") +
+      (m.status === "error" ? " · Interrupted or unavailable" : ""),
+  }));
+  if (plan)
+    messages.splice(position, 0, {
+      side: "prompt",
+      text: "Current workout",
+      workout: plan,
+    });
   return (
     <main className="flex flex-col h-dvh">
       <header className="flex items-center justify-between">
@@ -66,16 +196,44 @@ export default function Coach() {
           <Dumbbell size={30} strokeWidth={2.5} />
           Gym Coach
         </div>
-        <span className="status" role="status">
-          Chat offline
+        <span
+          className="status capitalize"
+          data-connected={connected}
+          role="status"
+        >
+          {status}
+          {connected && realtime.isMuted ? " · Muted" : ""}
         </span>
       </header>
       <div className={camera ? "workspace split" : "workspace"}>
-        {camera && <Camera close={() => setCamera(false)} />}
+        {camera && (
+          <Camera
+            canSend={canSend}
+            send={(url) => void send(url)}
+            close={() => setCamera(false)}
+          />
+        )}
         <div className="conversation">
           <div ref={history} className="history">
             {panel === "workout" ? (
-              <Preferences targets={targets} save={save} close={close} />
+              <Preferences
+                onPlan={(value, workout) => {
+                  const current = profile.current;
+                  profile.current = updateFitnessProfile(current, {
+                    ...value,
+                    age: current.age ?? null,
+                    heightCm: current.heightCm ?? null,
+                    weightKg: current.weightKg ?? null,
+                    dietaryPreferences: current.dietaryPreferences ?? [],
+                    allergies: current.allergies ?? [],
+                  });
+                  showPlan(workout);
+                }}
+                current={profile}
+                targets={targets}
+                save={save}
+                close={close}
+              />
             ) : panel === "muscles" ? (
               <MuscleSelector
                 targets={targets}
@@ -85,8 +243,17 @@ export default function Coach() {
                 }}
                 close={close}
               />
-            ) : panel === "voice" ? (
-              <VoicePanel close={close} />
+            ) : messages.length || plan ? (
+              <Conversation messages={messages}>
+                {!connected && !connecting && (
+                  <button
+                    className="primary mt-3"
+                    onClick={() => setPanel("workout")}
+                  >
+                    Build another workout
+                  </button>
+                )}
+              </Conversation>
             ) : (
               <section className="welcome">
                 <Orb />
@@ -98,8 +265,21 @@ export default function Coach() {
                   {actions.map(([key, title, Icon]) => (
                     <button
                       key={key}
+                      disabled={
+                        key !== "camera" && (connecting || realtime.isRecording)
+                      }
                       onClick={() =>
-                        key === "camera" ? setCamera(!camera) : setPanel(key)
+                        key === "camera"
+                          ? setCamera(!camera)
+                          : connected
+                            ? void realtime
+                                .sendText(
+                                  key === "workout"
+                                    ? "Help me build a workout."
+                                    : "Help me choose target muscles.",
+                                )
+                                .catch(() => {})
+                            : setPanel(key)
                       }
                     >
                       <Icon />
@@ -114,8 +294,9 @@ export default function Coach() {
             )}
           </div>
           <footer>
+            {connected && <VoicePanel session={realtime} />}
             <div className="notice" role="status">
-              {notice}
+              {preparing ? "Preparing photo…" : notice}
             </div>
             <div className="composer">
               {image && (
@@ -132,7 +313,7 @@ export default function Coach() {
                       notify("Cannot preview this image.");
                     }}
                   />
-                  <small>Private preview only · Upload unavailable</small>
+                  <small>Ready to send · Snapshot</small>
                   <button
                     aria-label="Remove image"
                     onClick={() => setImage("")}
@@ -144,7 +325,12 @@ export default function Coach() {
               <textarea
                 rows={1}
                 ref={input}
-                placeholder="Message your coach…"
+                maxLength={4000}
+                placeholder={
+                  connected
+                    ? "Message your coach…"
+                    : "Start voice to chat, or draft a message…"
+                }
                 aria-label="Message your coach"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -165,15 +351,12 @@ export default function Coach() {
                   ref={file}
                   hidden
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png"
                   onChange={(e) => {
                     const selected = e.target.files?.[0];
                     e.target.value = "";
                     if (!selected) return;
-                    if (!selected.type.startsWith("image/") || !selected.size)
-                      return notify("Choose a valid image.");
-                    notify("");
-                    setImage(URL.createObjectURL(selected));
+                    void selectPhoto(selected);
                   }}
                 />
                 <button
@@ -191,20 +374,24 @@ export default function Coach() {
                 >
                   <CameraIcon />
                 </button>
-                <HoldToTalk notify={notify} />
+
                 <button
                   className="voice ml-auto"
-                  aria-pressed={panel === "voice"}
-                  onClick={() => setPanel(panel === "voice" ? null : "voice")}
+                  aria-pressed={connected}
+                  onClick={toggleVoice}
                 >
                   <AudioLines />
-                  Live voice
+                  {connecting
+                    ? "Cancel"
+                    : connected
+                      ? "End voice"
+                      : "Start voice"}
                 </button>
                 <button
                   className="send"
-                  disabled={!draft.trim()}
+                  disabled={!canSend || (!draft.trim() && !image)}
                   aria-label="Send message"
-                  onClick={send}
+                  onClick={() => void send()}
                 >
                   <ArrowUp />
                 </button>
@@ -212,7 +399,7 @@ export default function Coach() {
             </div>
             <small className="privacy">
               <LockKeyhole size={13} />
-              Your drafts and media stay on this device
+              Voice uses your mic · Only sent photos leave this device
             </small>
           </footer>
         </div>

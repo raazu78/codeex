@@ -7,6 +7,7 @@ export interface RealtimeError {
   recoverable: boolean;
 }
 export interface UseRealtimeOptions {
+  getWorkout?: () => WorkoutPlan | undefined;
   getProfile?: () => Partial<FitnessProfile>;
   onProfileUpdate?: (
     patch: Partial<FitnessProfile>,

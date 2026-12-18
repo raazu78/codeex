@@ -1,10 +1,8 @@
 # Gym AI — Form check
 
-Use Node.js 22 or newer. From the repository root, run `cd camera-demo`. Run npm ci. Create .env.local in that folder with this line, replacing the placeholder with your own OpenAI API key:
+The main app uses the shared hook and sends photos to realtime. This separate experiment is retained for development only. Use Node 24 and run npm ci once in the repository root. From the root, run npx next dev camera-demo --hostname 127.0.0.1 with the key in camera-demo/.env.local for standalone testing.
 
-    OPENAI_API_KEY=replace_with_your_key
-
-Run npm run dev and open http://localhost:3000 in Chrome. Restart after changing the key. Never send or commit your key. The server defaults to gpt-4.1-mini. Optionally set OPENAI_VISION_MODEL to another image-capable Responses API model.
+Open http://localhost:3000 in Chrome. Restart after changing the key. Never send or commit your key. The server defaults to gpt-4.1-mini. Optionally set OPENAI_VISION_MODEL to another image-capable Responses API model.
 
 Start camera requests video only. Look at me captures one frame. Upload photo sends the chosen image immediately. Each action sends one JPEG through the local server to OpenAI and incurs API usage. Only submit images you have permission to share. The server requests store:false, which does not guarantee zero retention. Clear result only clears the displayed image and feedback. The preview is mirrored, the JPEG is not.
 
@@ -12,7 +10,7 @@ This is a local demo. Add authentication, rate limiting and request size limits 
 
 For integration, copy components/camera.tsx, components/camera.css, hooks/use-camera.ts and app/api/posture/route.ts. Install lucide-react. See app/page.tsx for the async onCapture handler. Use either this endpoint or your Realtime handler to avoid duplicate charges.
 
-npm run build checks the production build. node standalone.mjs generates camera.html for offline camera testing only.
+From the root use npx next build camera-demo --webpack for the standalone build. The optional standalone.mjs script requires esbuild in the camera-demo working directory.
 
 ## Video review
 

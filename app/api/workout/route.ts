@@ -1,6 +1,32 @@
+import { allowedDemoOrigin } from "@/lib/demo-origin";
+let requests: number[] = [];
 import { generateWorkout } from "@/lib/fitness/workout";
 import type { WorkoutResponse } from "@/types/fitness";
 export async function POST(request: Request) {
+  if (process.env.OPENAI_API_KEY) {
+    if (!allowedDemoOrigin(request))
+      return Response.json(
+        {
+          success: false,
+          code: "ORIGIN",
+          error: "Use the configured demo origin.",
+        },
+        { status: 403 },
+      );
+    const now = Date.now();
+    requests = requests.filter((time) => now - time < 60000);
+    if (requests.length >= 20)
+      return Response.json(
+        { success: false, code: "RATE", error: "Please retry in a minute." },
+        { status: 429 },
+      );
+    requests.push(now);
+  }
+  if (Number(request.headers.get("content-length")) > 65536)
+    return Response.json(
+      { success: false, code: "SIZE", error: "Workout request too large." },
+      { status: 413 },
+    );
   let input: unknown;
   try {
     input = await request.json();

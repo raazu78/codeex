@@ -1,25 +1,9 @@
-import { z } from "zod";
-
-// Validate the subset rendered by this client from docs/fitness-integration.md.
-const planSchema = z.object({
-  title: z.string().min(1),
-  summary: z.string(),
-  safetyNotes: z.array(z.string()),
-  source: z.enum(["rules", "ai"]),
-  durationMinutes: z.int().positive(),
-  exercises: z
-    .array(
-      z.object({
-        name: z.string().min(1),
-        sets: z.int().positive(),
-        reps: z.string(),
-        restSeconds: z.int().nonnegative(),
-        techniqueCue: z.string(),
-      }),
-    )
-    .min(1),
-});
-export type Plan = z.infer<typeof planSchema>;
+import {
+  workoutResponseSchema,
+  profileSchema,
+  type WorkoutPlan as Plan,
+} from "@/types/fitness";
+export type { Plan };
 export type Targets = { choices: Record<string, string>; avoid: string };
 export const goals = {
   "Build strength": "strength",
@@ -57,7 +41,7 @@ export function profileFrom(
     Object.keys(choices)
       .filter((k) => choices[k] === category)
       .map((k) => k.toLowerCase());
-  return {
+  return profileSchema.parse({
     age: null,
     heightCm: null,
     weightKg: null,
@@ -75,7 +59,7 @@ export function profileFrom(
     injuryNotes: notes === "None" ? [] : [notes],
     dietaryPreferences: [],
     allergies: [],
-  };
+  });
 }
 export async function requestPlan(
   profile: ReturnType<typeof profileFrom>,
@@ -91,16 +75,9 @@ export async function requestPlan(
     return "Workout service missing on this branch. Your answers are still here.";
   if (response.status === 429)
     return "Too many requests. Please try again later.";
-  const result = z
-    .discriminatedUnion("success", [
-      z.object({ success: z.literal(true), workout: planSchema }),
-      z.object({
-        success: z.literal(false),
-        error: z.string(),
-        code: z.string(),
-      }),
-    ])
-    .safeParse(await response.json().catch(() => null));
+  const result = workoutResponseSchema.safeParse(
+    await response.json().catch(() => null),
+  );
   if (!result.success) return "Couldn’t read this plan. Please retry.";
   if (!result.data.success) return result.data.error;
   return response.ok

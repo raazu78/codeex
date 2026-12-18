@@ -52,7 +52,7 @@ Render rows in order and show notes below the card. Catch fetch failures separat
 Import GYM_COACH_INSTRUCTIONS and fitnessTools from `@/lib/fitness/coach-prompt`. Set session instructions to the string and tools to `fitnessTools.map(t => ({ type: "function", ...t }))`. Developer 2 parses arguments, dispatches by name, and returns JSON results with the original call ID.
 
 - update_fitness_profile calls updateFitnessProfile(draft, args). Save and return the validated result.
-- generate_workout validates with workoutArgsSchema.parse(args). POST the parsed fields with the current validated profile attached last. Return the entire response. Use a copy with additional restrictedMovements for temporary movement limits. Never persist one-session changes.
+- generate_workout validates with workoutArgsSchema.parse(args). POST the parsed fields with the current validated profile attached last. Return the entire response. Send additionalRestrictedMovements and availableEquipment for temporary limits. The filter combines restrictions and intersects equipment with the profile. Never persist one-session changes.
 - calculate_bmi validates with bmiSchema.parse(args) then calls calculateBMI(weightKg, heightCm) from `@/lib/fitness/bmi` locally. BMI cannot determine body composition or health.
 
 Prefer structured overrides. Free text accepts simple minute statements such as “I only have 25 minutes today and don't want to train shoulders.” Other text, unresolved injury notes and unknown restrictions require clarification. Never silently remove them to obtain a plan.

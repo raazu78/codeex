@@ -42,6 +42,8 @@ export default function Page() {
         <aside aria-live="polite">
           {photo ? <>
             <h2><CircleCheck/> {offline ? "Preview" : "Coach feedback"}</h2>
+            {/* Local data URL in the offline HTML build cannot use Next image optimization. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photo} alt="Captured frame" />
             <p>{feedback}</p>
             <button disabled={pending} onClick={() => setPhoto("")}><Trash2 size={17}/> Clear result</button>

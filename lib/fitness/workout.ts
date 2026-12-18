@@ -20,7 +20,12 @@ type Context = {
 async function selectWithAI(context: Context) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
-  const client = new OpenAI({ apiKey, maxRetries: 0, timeout: 6000 });
+  const client = new OpenAI({
+    apiKey,
+    logLevel: "off",
+    maxRetries: 0,
+    timeout: 6000,
+  });
   const result = await client.responses.parse({
     model: process.env.OPENAI_WORKOUT_MODEL || "gpt-6.1-terra",
     store: false,

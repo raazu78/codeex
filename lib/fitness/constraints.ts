@@ -52,7 +52,10 @@ export function filterExercises(request: WorkoutRequest) {
     ...p.excludedMuscles,
     ...(request.excludedMuscles ?? []),
   ].map(normalizeTerm);
-  const restricted = p.restrictedMovements.map(normalizeTerm);
+  const restricted = [
+    ...p.restrictedMovements,
+    ...(request.additionalRestrictedMovements ?? []),
+  ].map(normalizeTerm);
   const targets = [...new Set(request.requestedMuscles?.map(normalizeTerm))];
   const preferred = p.preferredMuscles.map(normalizeTerm);
 
@@ -88,7 +91,10 @@ export function filterExercises(request: WorkoutRequest) {
     return clarify(
       "Please specify supported muscle groups and movement patterns.",
     );
-  const gear = p.equipment.map(normalizeTerm);
+  const available = request.availableEquipment?.map(normalizeTerm);
+  const gear = p.equipment
+    .map(normalizeTerm)
+    .filter((g) => !available || available.includes(g));
   const eligible = exercises.filter(
     (e) =>
       (p.experience !== "beginner" || e.difficulty === "beginner") &&

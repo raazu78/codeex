@@ -2,7 +2,7 @@
 
 Developer 1 imports `useRealtime` from `@/hooks/use-realtime` in a client component. Developer 3 passes a user-selected JPEG or PNG data URL to `await realtime.sendImage(url, prompt, { requestResponse: true })`. Set requestResponse to false to wait for a later question. Target under 60 KiB including encoding. Never send a blob URL or continuous frames.
 
-Developer 4's feat/fitness-engine e3e4cbb defines the profile, tool schemas and POST /api/workout. Until merged, the isolated adapter mirrors those definitions. Replace the adapter with re-exports after integration.
+The integrated app imports the shared fitness definitions directly. getWorkout optionally returns the current WorkoutPlan for get_fitness_context.
 
 ## Server
 
@@ -66,15 +66,7 @@ Choose one action per snapshot. Only send after consent. The entire JSON event m
 
 ## Developer 4
 
-After merging fitness replace lib/realtime/fitness.ts with these exports and rerun checks.
-
-```ts
-export * from "@/types/fitness";
-export { calculateBMI } from "@/lib/fitness/bmi";
-export { GYM_COACH_INSTRUCTIONS, fitnessTools } from "@/lib/fitness/coach-prompt";
-```
-
-The dispatcher consumes completed response.done calls in order, validates profile patches and BMI locally, and posts workout overrides plus the latest complete profile to /api/workout. It validates the returned plan before delivery. No workout endpoint exists on the standalone realtime branch. Failures and clarification requests go back to the model. Tool operations have a 15 second timeout and four rounds per turn.
+The dispatcher consumes completed response.done calls in order, validates profile patches and BMI locally, and posts workout overrides plus the latest complete profile to /api/workout. It validates the returned plan before delivery. Failures and clarification requests go back to the model. Tool operations have a 15 second timeout and four rounds per turn.
 
 ## Verification
 

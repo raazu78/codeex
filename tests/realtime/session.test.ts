@@ -309,3 +309,33 @@ test("negotiation, voice, manual turns, images, tool batch, cleanup and reconnec
   assert.equal(next.state.connectionStatus, "error");
   assert.equal(stops, 2);
 });
+
+test("context reads current profile and BMI uses the shared calculation", async () => {
+  const signal = new AbortController().signal;
+  const call = {
+    type: "function_call" as const,
+    call_id: "context",
+    name: "get_fitness_context",
+    arguments: "{}",
+  };
+  assert.deepEqual(
+    await dispatch(
+      call,
+      { getProfile: () => ({ sessionMinutes: 25 }) },
+      signal,
+    ),
+    { success: true, profile: { sessionMinutes: 25 }, workout: undefined },
+  );
+  assert.deepEqual(
+    await dispatch(
+      {
+        ...call,
+        name: "calculate_bmi",
+        arguments: '{"heightCm":180,"weightKg":80}',
+      },
+      {},
+      signal,
+    ),
+    { success: true, bmi: 24.7 },
+  );
+});
