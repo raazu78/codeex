@@ -20,6 +20,7 @@ import { MuscleSelector, Preferences } from "./Preferences";
 import { Camera } from "./Media";
 import Conversation from "./Conversation";
 import { useRealtime } from "@/hooks/use-realtime";
+import { useLiveForm } from "@/hooks/use-live-form";
 import { jpeg } from "@/hooks/use-camera";
 import { emptyProfile, updateFitnessProfile } from "@/lib/fitness/profile";
 import type { FitnessProfile, WorkoutPlan } from "@/types/fitness";
@@ -28,7 +29,7 @@ import type { Targets } from "./workout";
 const actions = [
   ["workout", "Build my workout", Dumbbell],
   ["muscles", "Target muscles", Target],
-  ["camera", "Preview my form", ScanLine],
+  ["camera", "Live Form Coach", ScanLine],
 ] as const;
 
 export default function Coach() {
@@ -36,6 +37,11 @@ export default function Coach() {
   const [camera, setCamera] = useState(false);
   const [draft, setDraft] = useState("");
   const [notice, notify] = useState("");
+  const form = useLiveForm((message) => {
+    setCamera(false);
+    notify(message);
+  });
+  const coaching = form.phase !== "off";
   const [image, setImage] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -200,22 +206,36 @@ export default function Coach() {
         </div>
         <span
           className="status capitalize"
-          data-connected={connected}
+          data-connected={connected || form.phase === "sharing"}
           role="status"
         >
-          {status}
+          {coaching
+            ? form.phase === "sharing"
+              ? "Sharing video + mic"
+              : "Connecting"
+            : status}
           {connected && realtime.isMuted ? " · Muted" : ""}
         </span>
       </header>
-      <div className={camera ? "workspace split" : "workspace"}>
+      <div
+        className={
+          coaching
+            ? "workspace coaching"
+            : camera
+              ? "workspace split"
+              : "workspace"
+        }
+      >
         {camera && (
           <Camera
+            form={form}
+            voiceActive={connected || connecting}
             canSend={canSend}
             send={(url) => void send(url)}
-            close={() => setCamera(false)}
+            close={() => (coaching ? form.stop() : setCamera(false))}
           />
         )}
-        <div className="conversation">
+        <div className="conversation" inert={coaching}>
           <div ref={history} className="history">
             {panel === "workout" ? (
               <Preferences
@@ -286,7 +306,13 @@ export default function Coach() {
                     >
                       <Icon />
                       <span>
-                        {key === "camera" && camera ? "Close preview" : title}
+                        {key === "camera"
+                          ? camera
+                            ? "Close preview"
+                            : connected
+                              ? "Preview my form"
+                              : title
+                          : title}
                       </span>
                       <ArrowUpRight size={17} />
                     </button>

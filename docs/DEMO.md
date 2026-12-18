@@ -18,7 +18,7 @@ npm run lint
 npm run typecheck
 npx tsx --test tests/fitness.test.ts tests/realtime/session.test.ts camera-demo/tests/video.mjs
 npm run build
-npm start -- --hostname 127.0.0.1
+env -u OPENAI_API_KEY npm start -- --hostname 127.0.0.1
 ```
 
 The test runner tsx is external. Tests simulate the provider. They cannot certify model access or physical devices.
@@ -31,6 +31,7 @@ Next.js uses an exported `OPENAI_API_KEY` before `.env.local`. If you want the f
 | --- | --- |
 | OPENAI_API_KEY | Required for live voice, chat, shared snapshots and AI workout selection. Keep server-side. Without it, use the rules-based workout form. |
 | OPENAI_REALTIME_MODEL | Defaults to gpt-realtime-2.1-mini. The session also requests gpt-transcribe for input transcripts. |
+| OPENAI_LIVE_MODEL | Defaults to gpt-live-1.2 for Live Form Coach only. Requires Live access and H.264. |
 | OPENAI_REALTIME_VOICE | Defaults to marin. |
 | OPENAI_WORKOUT_MODEL | Defaults to gpt-6.1-terra. A timeout, invalid selection or provider failure uses the validated rules fallback. |
 | REALTIME_ALLOWED_ORIGIN | Leave empty on loopback. For a private host set the exact HTTPS origin without a trailing slash. Preserve Host in the reverse proxy. |
@@ -43,7 +44,7 @@ Restart after changes. For remote use, run the production server behind an authe
 - The client Coach owns the confirmed draft profile, current plan and UI. Profile updates write a validated ref immediately. A partial profile can contain unknown measurements. Confirm restrictions and injury notes before requesting a workout. Empty diet lists for workout validation do not establish dietary safety.
 - [useRealtime](realtime-integration.md) owns a single WebRTC peer, microphone, remote playback, mode, tool dispatch and ordered messages. POST /api/realtime exchanges application/sdp. Text, speech and intentional snapshots share this session. Text and immediate images interrupt current playback. Reconnecting clears model history. The profile and plan remain available in memory until reload. get_fitness_context reads both on demand.
 - [Fitness contracts](fitness-integration.md) live in types/fitness.ts. update_fitness_profile patches confirmed fields. generate_workout submits the complete profile and overrides to POST /api/workout. Both the guided builder and realtime use the same WorkoutResponse schema and card. Workout errors prompt clarification. availableEquipment narrows profile equipment and additionalRestrictedMovements adds limits for one request. calculate_bmi uses supplied measurements locally. BMI is a screening metric.
-- useCamera in hooks/use-camera.ts owns video-only tracks, start, stop, status, error and videoRef. jpeg converts one video frame or ImageBitmap to a JPEG data URL under 48,000 characters for sendImage. The main app accepts JPEG/PNG files up to 12 MB. No continuous frames or second posture request. The camera-demo video experiment has mocked tests only and is unavailable in the main UI.
+- useCamera in hooks/use-camera.ts owns video-only tracks, start, stop, status, error and videoRef. jpeg converts one video frame or ImageBitmap to a JPEG data URL under 48,000 characters for sendImage. The main app accepts JPEG/PNG files up to 12 MB. Regular voice sends only explicit snapshots. The camera-demo video experiment has mocked tests only and is unavailable in the main UI.
 
 ## Live rehearsal and acceptance checks
 
@@ -72,3 +73,11 @@ Restart after changes. For remote use, run the production server behind an authe
 - A live three-turn typed conversation saved a beginner strength profile, produced a 30-minute AI workout, revised it to 25 minutes while excluding chest without changing the saved preferences, then explained why bodyweight alone could not cover both requested muscle groups. Tool dispatch used the app's profile and workout logic. This test used generated inputs, not a physical microphone.
 
 These are transport and model checks with generated speech and a test image. A physical microphone, camera, mobile device, playback quality and the full conversational onboarding rehearsal still need hands-on verification on the demo device.
+
+## Live Form Coach
+
+1. End regular voice if active. Select **Live Form Coach** or the camera icon. Allow camera access and frame the entire movement in the local preview.
+2. Select **Start Live Form Coach** and allow microphone access. Once **Sharing video + mic** appears, OpenAI receives continuous camera and microphone input. Ask for one visible cue at a time. If the view is unclear, the coach should request a better angle. Feedback cannot certify exercise safety.
+3. Select **Stop sharing**. Check both device indicators turn off. Switching away from the tab also ends sharing. Check your previous workout is still visible. Start regular voice for plan changes, push-to-talk, text or single snapshots.
+
+Live sessions incur API charges. The server requests `store: false`. There is no recorded video upload or automatic model fallback. A real API rehearsal with generated speech and H.264 video identified a red scene and returned audio. A browser rehearsal identified blue and released both generated tracks. Test human movement, cue accuracy and physical devices separately.

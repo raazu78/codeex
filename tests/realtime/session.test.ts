@@ -92,6 +92,58 @@ test("route validates requests, sends SDK multipart and hides authentication err
   assert.equal((await (await POST(request())).json()).code, "offer");
   assert.doesNotMatch(JSON.stringify(logged), /test-secret/);
 });
+test("form mode requires H.264 and returns only a negotiated Live answer", async (t) => {
+  const env = { ...process.env };
+  t.after(() => {
+    process.env = env;
+  });
+  delete process.env.REALTIME_ALLOWED_ORIGIN;
+  delete process.env.OPENAI_LIVE_MODEL;
+  delete process.env.OPENAI_BASE_URL;
+  process.env.OPENAI_API_KEY = "test-secret";
+  const video =
+    sdp + "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 H264/90000\r\n";
+  const request = (body: string) =>
+    POST(
+      new Request("http://localhost/api/realtime?mode=form", {
+        method: "POST",
+        headers: {
+          origin: "http://localhost",
+          host: "localhost",
+          "content-type": "application/sdp",
+        },
+        body,
+      }),
+    );
+  let answer = video;
+  const upstream = t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, init: RequestInit) => {
+      const req = new Request(url, init);
+      assert.equal(new URL(req.url).pathname, "/v1/live/sessions");
+      const data = await req.json();
+      assert.equal(data.session.model, "gpt-live-1.2");
+      assert.equal(data.session.store, false);
+      assert.deepEqual(data.transport, { type: "webrtc", sdp: video });
+      return Response.json(
+        {
+          session: { id: "private" },
+          transport: { type: "webrtc", sdp: answer },
+        },
+        { status: 201 },
+      );
+    },
+  );
+  assert.equal((await request(sdp)).status, 400);
+  assert.equal((await request(video.replace("H264", "VP8"))).status, 400);
+  assert.equal(upstream.mock.callCount(), 0);
+  assert.equal(await (await request(video)).text(), video);
+  answer = video.replace("m=video 9", "m=video 0");
+  const rejected = await request(video);
+  assert.equal(rejected.status, 502);
+  assert.doesNotMatch(await rejected.text(), /private|fingerprint|test-secret/);
+});
 test("invalid arguments and unknown tools are rejected", async () => {
   for (const name of ["calculate_bmi", "unknown", "update_fitness_profile"]) {
     const result = await dispatch(

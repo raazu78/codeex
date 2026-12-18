@@ -5,3 +5,5 @@ Use Node 24 and npm at the repository root. Run `npm ci`, copy `.env.example` to
 See [the demo guide](docs/DEMO.md) for private deployment, verification, limitations and the operator script. The main app uses one realtime session for speech, text and photos. The separate camera experiment is outside the main app.
 
 Agents can start with [info.md](info.md) for the architecture, contracts, run commands and current verification status.
+
+Choose **Live Form Coach** for a local preview. Select **Start Live Form Coach** to share video and microphone audio with GPT-Live-1.2. **Stop sharing** ends both tracks. Regular voice mode still uses individual snapshots.

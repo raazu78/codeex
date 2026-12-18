@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
-import { SwitchCamera, X } from "lucide-react";
+import { Square, SwitchCamera, Video, X } from "lucide-react";
+import type { useLiveForm } from "@/hooks/use-live-form";
 import { useCamera, jpeg } from "@/hooks/use-camera";
 export function Camera({
+  form,
+  voiceActive,
   close,
   send,
   canSend,
 }: {
+  form: ReturnType<typeof useLiveForm>;
+  voiceActive: boolean;
   close: () => void;
   send: (url: string) => void;
   canSend: boolean;
 }) {
   const { videoRef, start, status, error } = useCamera();
+  const coaching = form.phase !== "off";
   const [next, setNext] = useState("");
   const [captureError, setError] = useState("");
   useEffect(() => {
@@ -48,11 +54,13 @@ export function Camera({
     <aside className="camera">
       <div className="flex items-center gap-1">
         <span className="mr-auto" role="status">
-          {error ||
-            captureError ||
-            (status === "live" ? "Local preview" : "Requesting camera…")}
+          {coaching
+            ? "Live Form Coach"
+            : error ||
+              captureError ||
+              (status === "live" ? "Local preview" : "Requesting camera…")}
         </span>
-        {next && status === "live" && (
+        {!coaching && next && status === "live" && (
           <button
             aria-label="Switch camera"
             onClick={() => {
@@ -74,25 +82,59 @@ export function Camera({
         playsInline
         ref={videoRef}
       />
-      {error ? (
+      {coaching ? (
+        <>
+          <div className="form-caption" role="status">
+            {form.phase === "connecting"
+              ? "Connecting to OpenAI…"
+              : form.caption ||
+                "Tell me which exercise to watch. Keep your whole movement in view."}
+          </div>
+          <button className="primary" onClick={form.stop}>
+            <Square size={16} />
+            {form.phase === "connecting" ? "Cancel" : "Stop sharing"}
+          </button>
+        </>
+      ) : error ? (
         <button onClick={() => start()}>Retry camera</button>
+      ) : !voiceActive ? (
+        <>
+          <small>
+            Share continuous video and mic audio with OpenAI for spoken cues.
+            Keep your full movement in view.
+          </small>
+          <button
+            className="primary"
+            disabled={status !== "live"}
+            onClick={() => {
+              const stream = videoRef.current?.srcObject;
+              const track =
+                stream instanceof MediaStream && stream.getVideoTracks()[0];
+              if (track) void form.start(track);
+            }}
+          >
+            <Video size={18} /> Start Live Form Coach
+          </button>
+          <small>For a single snapshot, start voice instead.</small>
+        </>
       ) : (
-        <button
-          className="primary"
-          disabled={!canSend || status !== "live"}
-          onClick={() => {
-            try {
-              setError("");
-              send(jpeg(videoRef.current!));
-            } catch {
-              setError("Could not capture. Retry.");
-            }
-          }}
-        >
-          {canSend
-            ? "Look at me · Send snapshot"
-            : "Start voice to send a snapshot"}
-        </button>
+        <>
+          <button
+            className="primary"
+            disabled={!canSend || status !== "live"}
+            onClick={() => {
+              try {
+                setError("");
+                send(jpeg(videoRef.current!));
+              } catch {
+                setError("Could not capture. Retry.");
+              }
+            }}
+          >
+            {canSend ? "Look at me · Send snapshot" : "Waiting for voice"}
+          </button>
+          <small>End voice to switch to Live Form Coach.</small>
+        </>
       )}
     </aside>
   );

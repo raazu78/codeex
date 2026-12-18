@@ -3,6 +3,14 @@ import OpenAI from "openai";
 import { instructions, tools, vad } from "@/lib/realtime/instructions";
 
 const limit = 65536;
+const formInstructions = `You are Live Form Coach, an AI exercise coach for adults.
+Listen and respond directly without delegating. Ask which exercise to watch and help
+frame the whole movement. Only describe what is clearly visible on the current camera.
+If the view is unclear or missing, say so and ask for a better angle. Give one short
+spoken cue at a time, then pause. Avoid guessing joint angles, counting uncertain reps,
+judging appearance, or assuring safety. Never diagnose or prescribe rehab. If pain or
+dizziness is reported, advise stopping and seeking appropriate professional help.
+For workout changes, direct the user back to Gym Coach.`;
 let attempts: number[] = [];
 function fail(
   status: number,
@@ -63,6 +71,13 @@ export async function POST(req: Request) {
       : await offer(req).catch(() => "");
   if (sdp === null) return fail(413, "size", "Offer too large.");
   if (!valid(sdp)) return fail(400, "sdp", "Invalid WebRTC offer.");
+  const form = new URL(req.url).searchParams.get("mode") === "form";
+  if (
+    form &&
+    (!/^m=video [1-9]\d* /m.test(sdp) ||
+      !/^a=rtpmap:\d+ H264\/90000/im.test(sdp))
+  )
+    return fail(400, "video", "Live form coaching requires H.264 video.");
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey)
     return fail(
@@ -83,27 +98,49 @@ export async function POST(req: Request) {
       maxRetries: 0,
       logLevel: "off",
     });
-    const result = await client.realtime.calls.create(
-      {
-        sdp,
-        session: {
-          type: "realtime",
-          model: process.env.OPENAI_REALTIME_MODEL || "gpt-realtime-2.1-mini",
-          instructions,
-          tools,
-          output_modalities: ["audio"],
-          audio: {
-            input: {
-              turn_detection: vad,
-              transcription: { model: "gpt-transcribe" },
+    let answer: string;
+    if (form) {
+      const live = await client.live.create(
+        {
+          session: {
+            model: process.env.OPENAI_LIVE_MODEL || "gpt-live-1.2",
+            instructions: formInstructions,
+            store: false,
+          },
+          transport: { type: "webrtc", sdp },
+        },
+        { signal: req.signal },
+      );
+      answer = live.transport?.sdp;
+      if (typeof answer !== "string" || !/^m=video [1-9]\d* /m.test(answer))
+        return fail(
+          502,
+          "video",
+          "Live video was unavailable. Check model access and browser support.",
+        );
+    } else {
+      const result = await client.realtime.calls.create(
+        {
+          sdp,
+          session: {
+            type: "realtime",
+            model: process.env.OPENAI_REALTIME_MODEL || "gpt-realtime-2.1-mini",
+            instructions,
+            tools,
+            output_modalities: ["audio"],
+            audio: {
+              input: {
+                turn_detection: vad,
+                transcription: { model: "gpt-transcribe" },
+              },
+              output: { voice: process.env.OPENAI_REALTIME_VOICE || "marin" },
             },
-            output: { voice: process.env.OPENAI_REALTIME_VOICE || "marin" },
           },
         },
-      },
-      { signal: req.signal },
-    );
-    const answer = await result.text();
+        { signal: req.signal },
+      );
+      answer = await result.text();
+    }
     if (valid(answer))
       return new Response(answer, {
         headers: {
@@ -116,7 +153,9 @@ export async function POST(req: Request) {
     if (e instanceof OpenAI.APIConnectionTimeoutError)
       return fail(504, "timeout", "Session initialization timed out.");
     if (e instanceof OpenAI.APIConnectionError) {
-      console.error("Realtime session transport failed", { kind: "connection" });
+      console.error("Realtime session transport failed", {
+        kind: "connection",
+      });
       return fail(
         502,
         "network",
@@ -131,6 +170,7 @@ export async function POST(req: Request) {
           ? e.code
           : "other";
       console.error("Realtime session failed", {
+        mode: form ? "form" : "voice",
         status: e.status ?? null,
         code: upstreamCode,
         requestId: /^[A-Za-z0-9_-]{1,128}$/.test(e.requestID ?? "")
@@ -159,7 +199,9 @@ export async function POST(req: Request) {
         return fail(
           502,
           "model",
-          "Realtime model unavailable to this project.",
+          form
+            ? "Live model unavailable to this project."
+            : "Realtime model unavailable to this project.",
           false,
         );
       if (e.status === 400)
@@ -168,7 +210,9 @@ export async function POST(req: Request) {
           upstreamCode === "invalid_offer" ? "offer" : "session",
           upstreamCode === "invalid_offer"
             ? "OpenAI rejected the WebRTC offer. Check ICE gathering and network access."
-            : "OpenAI rejected the realtime session settings. Check model, voice and transcription configuration.",
+            : form
+              ? "OpenAI rejected the Live session settings. Check the model and video format."
+              : "OpenAI rejected the realtime session settings. Check model, voice and transcription configuration.",
           false,
         );
       if ((e.status ?? 0) >= 500)

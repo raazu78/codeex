@@ -433,3 +433,34 @@ video {
     max-height: none;
   }
 }
+.coaching .conversation {
+  display: none;
+}
+.coaching .camera {
+  width: min(100%, 900px);
+  max-height: 100%;
+  margin: auto;
+  padding: 12px;
+}
+.coaching video {
+  height: clamp(120px, calc(100dvh - 315px), 68dvh);
+}
+.form-caption {
+  text-align: center;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  min-height: 3em;
+}
+@media (max-width: 850px) {
+  .split .camera {
+    max-height: 50dvh;
+  }
+}
+@media (max-height: 520px) {
+  .split .camera {
+    max-height: none;
+  }
+  .coaching .camera {
+    max-height: none;
+  }
+}
