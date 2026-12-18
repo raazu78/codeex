@@ -60,7 +60,11 @@ function valid(s: string) {
 }
 export async function POST(req: Request) {
   if (!allowedDemoOrigin(req))
-    return fail(403, "origin", "Use the configured demo origin.");
+    return fail(
+      403,
+      "origin",
+      "This address cannot start coaching. Open the protected demo link.",
+    );
   if (
     req.headers.get("content-type")?.split(";")[0].trim() !== "application/sdp"
   )

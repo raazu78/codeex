@@ -421,3 +421,27 @@ test("context reads current profile and BMI uses the shared calculation", async 
     { success: true, bmi: 24.7 },
   );
 });
+
+test("protected preview trusts only its own HTTPS hosts and configured alias", async (t) => {
+  const { allowedDemoOrigin } = await import("../../lib/demo-origin");
+  const env = { ...process.env };
+  t.after(() => {
+    process.env = env;
+  });
+  process.env.REALTIME_ALLOWED_ORIGIN = "https://demo.example.org";
+  process.env.VERCEL_ENV = "preview";
+  process.env.VERCEL_URL = "project-123.vercel.app";
+  process.env.VERCEL_BRANCH_URL = "branch.vercel.app";
+  const allowed = (origin: string, host = new URL(origin).host) =>
+    allowedDemoOrigin(
+      new Request("https://" + host, { headers: { origin, host } }),
+    );
+  assert.ok(allowed("https://demo.example.org"));
+  assert.ok(allowed("https://project-123.vercel.app"));
+  assert.ok(allowed("https://branch.vercel.app"));
+  assert.ok(!allowed("https://other.vercel.app"));
+  assert.ok(!allowed("http://project-123.vercel.app"));
+  assert.ok(!allowed("https://demo.example.org", "other.vercel.app"));
+  process.env.VERCEL_ENV = "production";
+  assert.ok(!allowed("https://project-123.vercel.app"));
+});

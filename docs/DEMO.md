@@ -98,3 +98,12 @@ The first dev or build run fetches the pinned model from Google storage and
 checks its SHA-256. If unavailable, camera and voice still work. Retry with
 `npm run predev` and reopen the preview. Serve generated `public/pose` with
 the rest of the public assets.
+
+### Private Vercel demo
+
+Set the sensitive OpenAI key and exact REALTIME_ALLOWED_ORIGIN on Preview only.
+The preview also accepts same-origin calls from its Vercel deployment and
+branch URLs. On Production set DEMO_REDIRECT_ORIGIN to the protected preview
+origin so visitors to the public homepage sign in before starting a session.
+After a connection failure, the microphone is released and the local preview
+stays open for retry. Close the camera or go Home to stop it.

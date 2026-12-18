@@ -19,6 +19,7 @@ export function Camera({
   const { videoRef, start, status, error } = useCamera();
   const coaching = form.phase !== "off";
   const [next, setNext] = useState("");
+  const [startError, setStartError] = useState("");
   const [captureError, setError] = useState("");
   useEffect(() => {
     let active = true;
@@ -103,6 +104,11 @@ export function Camera({
         <button onClick={() => start()}>Retry camera</button>
       ) : !voiceActive ? (
         <>
+          {startError && (
+            <p role="alert" className="text-amber-200">
+              {startError} Preview only. Nothing is being shared.
+            </p>
+          )}
           <small>
             Share continuous video and mic audio with OpenAI for spoken cues.
             Keep your full movement in view.
@@ -114,10 +120,11 @@ export function Camera({
               const stream = videoRef.current?.srcObject;
               const track =
                 stream instanceof MediaStream && stream.getVideoTracks()[0];
-              if (track) void form.start(track);
+              if (track) void form.start(track, setStartError);
             }}
           >
-            <Video size={18} /> Start Live Form Coach
+            <Video size={18} />{" "}
+            {startError ? "Retry Live Form Coach" : "Start Live Form Coach"}
           </button>
           <small>For a single snapshot, start voice instead.</small>
         </>

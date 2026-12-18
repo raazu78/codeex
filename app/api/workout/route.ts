@@ -9,7 +9,7 @@ export async function POST(request: Request) {
         {
           success: false,
           code: "ORIGIN",
-          error: "Use the configured demo origin.",
+          error: "Open the protected demo link to build a workout.",
         },
         { status: 403 },
       );

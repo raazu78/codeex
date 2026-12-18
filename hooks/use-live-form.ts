@@ -18,8 +18,13 @@ export function useLiveForm(
   const current = useRef<((message?: string) => void) | null>(null);
   useEffect(() => () => current.current?.(), []);
 
-  async function start(camera: MediaStreamTrack) {
+  async function start(
+    camera: MediaStreamTrack,
+    setStartError: (message: string) => void,
+  ) {
     if (current.current) return;
+    setStartError("");
+    let sharing = false;
     const controller = new AbortController();
     const { signal } = controller;
     let peer: RTCPeerConnection | undefined;
@@ -41,7 +46,12 @@ export function useLiveForm(
       clearTimeout(timer);
       current.current = null;
       mic?.getTracks().forEach((track) => track.stop());
-      camera.stop();
+      const retry =
+        !!message &&
+        !sharing &&
+        camera.readyState === "live" &&
+        !document.hidden;
+      if (!retry) camera.stop();
       onAudio(null);
       try {
         if (events?.readyState === "open")
@@ -52,12 +62,13 @@ export function useLiveForm(
       peer?.close();
       setPhase("off");
       setCaption("");
-      onEnd(message);
+      if (retry) setStartError(message);
+      else onEnd(message);
     }
 
     current.current = end;
     setPhase("connecting");
-    const lost = () => end("Live connection lost. Reopen the camera to retry.");
+    const lost = () => end("Live connection lost. Please try again.");
     const stop = () => end();
     window.addEventListener("pagehide", stop, { signal });
     document.addEventListener(
@@ -110,6 +121,7 @@ export function useLiveForm(
               );
             await video.sender.replaceTrack(camera);
             if (signal.aborted) return;
+            sharing = true;
             track.enabled = true;
             clearTimeout(timer);
             setPhase("sharing");
@@ -124,7 +136,7 @@ export function useLiveForm(
             event.type === "session.closed" ||
             event.type === "error"
           ) {
-            end("Live session ended. Reopen the camera to retry.");
+            end("Live session ended. Please try again.");
           }
         } catch {
           end("Could not start or maintain live video.");
