@@ -1,0 +1,27 @@
+.gym-camera{min-width:0;font:16px Arial,sans-serif}
+.gc-screen{position:relative;background:radial-gradient(ellipse at center,#282b31,transparent 80%),#17191e;aspect-ratio:16/10;min-height:320px;overflow:hidden;border-radius:22px;color:white}
+.gc-screen:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:44px 44px;background-position:center}
+.gc-screen video{width:100%;height:100%;position:absolute;object-fit:contain;transform:scaleX(-1)}
+.gc-status,.gc-close{position:absolute;top:18px;background:#101115cb;color:white;display:flex;align-items:center;border-radius:30px}
+.gc-status{left:18px;font-size:12px;padding:8px 13px;gap:8px}
+.gc-status i{width:7px;height:7px;background:#a5a6ac;border-radius:50%}
+.gc-status .gc-live{background:#75e5a0}
+.gc-frame{position:absolute;inset:17% 12%;pointer-events:none}
+.gc-frame i{position:absolute;width:24px;height:24px;border:solid #ffffff69;border-width:2px 0 0 2px;border-radius:6px 0 0}
+.gc-frame i:nth-child(2){right:0;transform:rotate(90deg)}
+.gc-frame i:nth-child(3){bottom:0;transform:rotate(-90deg)}
+.gc-frame i:last-child{right:0;bottom:0;transform:rotate(180deg)}
+.gc-empty{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:9px;text-align:center;padding:0 12%}
+.gc-empty span{display:grid;place-items:center;border-radius:50%;background:#ffffff0c;border:1px solid #ffffff24;color:#ff8259;width:76px;height:76px;margin-bottom:12px}
+.gc-empty strong{font-size:clamp(20px,2vw,26px);letter-spacing:-.7px}
+.gc-empty small{font-size:15px;color:#c0c2c8}
+.gym-camera button{display:flex;align-items:center;justify-content:center;cursor:pointer;border:none;gap:10px;font:600 16px Arial}
+.gym-camera button:hover{filter:brightness(.93)}
+.gym-camera button:disabled{opacity:.6;cursor:wait}
+.gc-close{right:18px;width:42px;height:42px}
+.gc-buttons{display:flex;gap:12px;margin-top:16px}
+.gc-buttons button{flex:1;background:white;color:#1b1b1e;border:1px solid #dcdcd9;border-radius:14px;min-height:56px}
+.gc-buttons button:first-child{background:#ff6231;border-color:transparent;flex:1.35;color:#171719}
+.gc-buttons svg{width:21px}
+.gym-camera [role=alert]{color:#a72909}
+@media(max-width:560px){.gc-buttons{gap:7px}.gc-buttons button{font-size:14px;gap:5px}.gc-buttons svg{width:17px}.gc-screen{aspect-ratio:1/1.1}}
