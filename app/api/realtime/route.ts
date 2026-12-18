@@ -95,6 +95,7 @@ export async function POST(req: Request) {
   if (attempts.length >= 8)
     return fail(429, "rate", "Demo busy. Retry in a minute.");
   attempts.push(now);
+  let stage = "client";
   try {
     const client = new OpenAI({
       apiKey,
@@ -102,6 +103,7 @@ export async function POST(req: Request) {
       maxRetries: 0,
       logLevel: "off",
     });
+    stage = form ? "live" : "realtime";
     let answer: string;
     if (form) {
       const live = await client.live.create(
@@ -222,7 +224,19 @@ export async function POST(req: Request) {
       if ((e.status ?? 0) >= 500)
         return fail(502, "upstream", "OpenAI realtime service unavailable.");
     }
-    console.error("Realtime session transport failed", { kind: "unknown" });
+    const reason = e instanceof Error ? e.message : "";
+    const kind = /header|ByteString/i.test(reason)
+      ? "header"
+      : /module|package/i.test(reason)
+        ? "module"
+        : /not a function|undefined/i.test(reason)
+          ? "runtime"
+          : /credential|apiKey|auth/i.test(reason)
+            ? "auth"
+            : e instanceof TypeError
+              ? "type"
+              : "unknown";
+    console.error("Realtime session transport failed", { stage, kind });
   }
   return fail(502, "exchange", "Could not obtain an SDP answer.");
 }
